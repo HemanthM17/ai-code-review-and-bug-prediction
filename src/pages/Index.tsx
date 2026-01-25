@@ -9,6 +9,58 @@ import { PrivacyBanner } from "@/components/PrivacyBanner";
 // import { CodeHelpChat } from "@/components/CodeHelpChat";
 import { analyzeCode, type AnalysisResult } from "@/utils/codeAnalysis";
 
+const DEMO_EXAMPLES = {
+  python: {
+    code: `def factorial(n):
+    if n < 0:
+        return "Not defined for negative numbers"
+    elif n = 0 or n == 1:  # Bug: assignment instead of comparison
+        return 1
+    else:
+        return n * factorial(n - 1)
+
+number = "5"  # Bug: string instead of integer
+result = factorial(number)
+print(f"Factorial of {number} is: {result}")
+
+# TODO: Add input validation
+API_KEY = "sk_live_1234567890abcdef"  # Security: hardcoded secret
+
+def process_data(data):
+    eval(data)  # Security: dangerous eval usage
+    
+password = "admin123"  # Security: hardcoded password`,
+    language: 'python'
+  },
+  java: {
+    code: `public class Calculator {
+    public static int factorial(int n) {
+        if (n < 0) {
+            return -1; // Bug: should throw exception
+        } else if (n = 0 || n == 1) { // Bug: assignment instead of comparison
+            return 1;
+        } else {
+            return n * factorial(n - 1);
+        }
+    }
+    
+    public static void main(String[] args) {
+        String number = "5"; // Bug: wrong type
+        int result = factorial(Integer.parseInt(number));
+        System.out.println("Factorial of " + number + " is: " + result);
+        
+        // TODO: Add input validation
+        String API_KEY = "sk_live_1234567890abcdef"; // Security: hardcoded secret
+        String password = "admin123"; // Security: hardcoded password
+        
+        // Security: SQL injection vulnerability
+        String query = "SELECT * FROM users WHERE id = " + args[0];
+    }
+}`,
+    language: 'java'
+  }
+};
+
 const Index = () => {
   const [showResults, setShowResults] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
@@ -16,6 +68,7 @@ const Index = () => {
   const [demoLanguage, setDemoLanguage] = useState<string>('');
   const [currentCode, setCurrentCode] = useState<string>('');
   const [currentLanguage, setCurrentLanguage] = useState<string>('javascript');
+  const [demoIndex, setDemoIndex] = useState(0);
   const codeInputRef = useRef<HTMLDivElement>(null);
 
   const handleCodeChange = (code: string, language: string) => {
@@ -28,24 +81,14 @@ const Index = () => {
   };
 
   const handleViewDemo = () => {
-    const exampleCode = `function factorial(n) {
-  if (n < 0) {
-    return "Not defined for negative numbers";
-  } else if (n = 0 || n === 1) {
-    return 1;
-  } else {
-    return n * factorial(n - 1);
-  }
-}
-
-const number = "5";
-const result = factorial(number);
-console.log(Factorial of \${number} is: \${result});
-
-// TODO: Add input validation
-const API_KEY = "sk_live_1234567890abcdef";`;
-    setDemoCode(exampleCode);
-    setDemoLanguage('javascript');
+    const demoKeys = Object.keys(DEMO_EXAMPLES) as (keyof typeof DEMO_EXAMPLES)[];
+    const currentDemo = DEMO_EXAMPLES[demoKeys[demoIndex]];
+    
+    setDemoCode(currentDemo.code);
+    setDemoLanguage(currentDemo.language);
+    
+    // Cycle to next demo for next click
+    setDemoIndex((prev) => (prev + 1) % demoKeys.length);
     
     // Scroll to code input section
     setTimeout(() => {
