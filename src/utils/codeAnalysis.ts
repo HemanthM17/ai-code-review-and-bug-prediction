@@ -4,7 +4,9 @@ export interface Issue {
   description: string;
   line?: number;
   suggestion: string;
+  source?: string;
 }
+
 
 export interface CodeMetrics {
   linesOfCode: number;
@@ -14,19 +16,18 @@ export interface CodeMetrics {
   complexity: number;
   functions: number;
   classes: number;
+
+  totalFunctionComplexity?: number;
+  averageComplexity?: number;
+  longestFunction?: number;
+  metricsSource?: string;
 }
 
-export interface AIDetectionResult {
-  isLikelyAI: boolean;
-  confidence: number;
-  indicators: Array<{ type: 'ai' | 'human'; text: string }>;
-}
 
 export interface AnalysisResult {
   score: number;
   issues: Issue[];
   metrics: CodeMetrics;
-  aiDetection: AIDetectionResult;
 }
 
 const LANGUAGE_PATTERNS: Record<string, {
@@ -472,186 +473,6 @@ function detectIssues(code: string, language: string): Issue[] {
   return issues;
 }
 
-function detectAIGeneration(code: string, language: string): AIDetectionResult {
-  const indicators: Array<{ type: 'ai' | 'human'; text: string }> = [];
-  let aiScore = 0;
-  let humanScore = 0;
-  
-  const lines = code.split('\n');
-  
-  // 1. Perfect Indentation Pattern (strong AI indicator)
-  const perfectIndentation = lines.filter(line => {
-    const spaces = line.match(/^\s*/)?.[0].length || 0;
-    return line.trim().length === 0 || spaces % 2 === 0 || spaces % 4 === 0;
-  }).length;
-  
-  if (perfectIndentation / lines.length > 0.95) {
-    aiScore += 18;
-    indicators.push({ 
-      type: 'ai', 
-      text: 'Perfect, consistent indentation throughout (95%+ lines). Human code typically has occasional spacing inconsistencies from quick edits or multiple authors.' 
-    });
-  } else if (perfectIndentation / lines.length < 0.85) {
-    humanScore += 15;
-    indicators.push({ 
-      type: 'human', 
-      text: 'Inconsistent indentation patterns. Natural when code evolves over time with different edits.' 
-    });
-  }
-  
-  // 2. Generic Variable Names (AI tends to use more generic names)
-  const genericNames = /\b(data|result|response|item|value|temp|tmp|foo|bar|obj|arr|element|config|options|params)\b/g;
-  const totalVars = (code.match(/\b(?:const|let|var|def|auto|int|string)\s+(\w+)/g) || []).length;
-  const genericCount = (code.match(genericNames) || []).length;
-  const genericRatio = totalVars > 0 ? genericCount / totalVars : 0;
-  
-  if (genericRatio > 0.4) {
-    aiScore += 22;
-    indicators.push({ 
-      type: 'ai', 
-      text: `${Math.round(genericRatio * 100)}% generic variable names (data, result, item). AI models favor descriptive but generic naming patterns.` 
-    });
-  } else if (genericRatio < 0.2 && totalVars > 5) {
-    humanScore += 12;
-    indicators.push({ 
-      type: 'human', 
-      text: 'Domain-specific, contextual variable names showing familiarity with the problem space.' 
-    });
-  }
-  
-  // 3. Comment Style and Density
-  const commentLines = lines.filter(l => l.trim().startsWith('//') || l.trim().startsWith('#') || l.trim().startsWith('*'));
-  const commentRatio = commentLines.length / lines.length;
-  const formalComments = commentLines.filter(l => /\b(function|method|parameter|returns?|description|example)\b/i.test(l)).length;
-  
-  if (commentRatio > 0.25 && formalComments > commentLines.length * 0.5) {
-    aiScore += 20;
-    indicators.push({ 
-      type: 'ai', 
-      text: 'High density of formal documentation comments (JSDoc/docstring style). AI often generates comprehensive docs even for simple code.' 
-    });
-  } else if (commentRatio > 0 && commentRatio < 0.1 && formalComments < 2) {
-    humanScore += 12;
-    indicators.push({ 
-      type: 'human', 
-      text: 'Minimal, informal comments. Humans often under-document or add quick explanatory notes rather than formal docs.' 
-    });
-  }
-  
-  // 4. TODO/FIXME/Development Markers (strong human indicator)
-  const devMarkers = (code.match(/TODO|FIXME|HACK|XXX|BUG|WIP|NOTE|TEMP/gi) || []).length;
-  if (devMarkers > 0) {
-    humanScore += 25;
-    indicators.push({ 
-      type: 'human', 
-      text: `${devMarkers} development marker(s) found (TODO/FIXME/HACK). Strong indicator of iterative human development and self-reminders.` 
-    });
-  }
-  
-  // 5. Debug Statements (human trait)
-  const debugStatements = (code.match(/console\.(log|debug|dir|table)|print\(|println\(|debugger;|dump\(/g) || []).length;
-  if (debugStatements > 2) {
-    humanScore += 18;
-    indicators.push({ 
-      type: 'human', 
-      text: `${debugStatements} debug statement(s) present. Developers leave these during development; AI typically doesn't include them.` 
-    });
-  }
-  
-  // 6. Code Repetition Patterns
-  const repeatedBlocks = new Map<string, number>();
-  for (let i = 0; i < lines.length - 3; i++) {
-    const block = lines.slice(i, i + 3).join('\n').trim();
-    if (block.length > 20) {
-      repeatedBlocks.set(block, (repeatedBlocks.get(block) || 0) + 1);
-    }
-  }
-  const highRepetition = Array.from(repeatedBlocks.values()).filter(count => count > 2).length;
-  
-  if (highRepetition > 3) {
-    aiScore += 15;
-    indicators.push({ 
-      type: 'ai', 
-      text: 'Multiple highly repetitive code blocks. AI often generates similar patterns; humans typically refactor or vary implementations.' 
-    });
-  }
-  
-  // 7. Verbose, Descriptive Naming (AI trait)
-  const longIdentifiers = code.match(/\b[a-z][a-zA-Z]{18,}\b/g);
-  if (longIdentifiers && longIdentifiers.length > 4) {
-    aiScore += 12;
-    indicators.push({ 
-      type: 'ai', 
-      text: `${longIdentifiers.length} very long identifier(s) (19+ characters). AI favors verbose, self-documenting names; humans often abbreviate.` 
-    });
-  }
-  
-  // 8. Personal Style Quirks (strong human indicator)
-  const casualLanguage = /\b(lol|wtf|damn|shit|crap|hell|hmm|oops|yikes)\b/i.test(code);
-  if (casualLanguage) {
-    humanScore += 30;
-    indicators.push({ 
-      type: 'human', 
-      text: 'Informal/casual language in comments. Very strong indicator of human authorship - AI avoids unprofessional language.' 
-    });
-  }
-  
-  // 9. Irregular Spacing/Formatting (human trait)
-  const irregularSpacing = /\(\s{2,}|\s{2,}\)|\{\s{2,}|\s{2,}\}|\s{3,}\w|=\s{2,}|,\s{3,}/g;
-  const spacingIssues = (code.match(irregularSpacing) || []).length;
-  if (spacingIssues > 3) {
-    humanScore += 14;
-    indicators.push({ 
-      type: 'human', 
-      text: 'Irregular spacing patterns detected. Human code often has spacing inconsistencies from manual typing and edits.' 
-    });
-  }
-  
-  // 10. Error Handling Presence (sophisticated indicator)
-  const hasErrorHandling = /try|catch|except|throw|raise|error|Error|Exception/i.test(code);
-  const hasComprehensiveHandling = (code.match(/try\s*{[\s\S]*?catch\s*\(/g) || []).length > 1;
-  
-  if (hasComprehensiveHandling && commentRatio > 0.2) {
-    aiScore += 10;
-    indicators.push({ 
-      type: 'ai', 
-      text: 'Comprehensive error handling with documentation. AI generates complete, defensive code patterns.' 
-    });
-  } else if (!hasErrorHandling && lines.length > 20) {
-    humanScore += 8;
-    indicators.push({ 
-      type: 'human', 
-      text: 'Minimal error handling in medium-length code. Humans often skip error handling in quick implementations.' 
-    });
-  }
-  
-  // 11. Code Structure Quality
-  const avgLineLength = lines.reduce((sum, line) => sum + line.length, 0) / lines.length;
-  if (avgLineLength > 60 && avgLineLength < 85 && perfectIndentation / lines.length > 0.9) {
-    aiScore += 8;
-    indicators.push({ 
-      type: 'ai', 
-      text: 'Consistently optimal line length (60-85 chars) with perfect structure. AI follows style guides precisely.' 
-    });
-  }
-  
-  // Calculate final confidence
-  const totalScore = aiScore + humanScore;
-  const aiConfidence = totalScore > 0 ? (aiScore / totalScore) * 100 : 50;
-  
-  // Sort indicators by relevance (AI indicators first if likely AI, human first if likely human)
-  const sortedIndicators = indicators.sort((a, b) => {
-    if (aiConfidence > 60) return a.type === 'ai' ? -1 : 1;
-    return a.type === 'human' ? -1 : 1;
-  });
-  
-  return {
-    isLikelyAI: aiConfidence > 60,
-    confidence: Math.round(aiConfidence),
-    indicators: sortedIndicators.slice(0, 6),
-  };
-}
-
 export function analyzeCode(code: string, language: string): AnalysisResult {
   if (!code.trim()) {
     return {
@@ -671,17 +492,11 @@ export function analyzeCode(code: string, language: string): AnalysisResult {
         functions: 0,
         classes: 0,
       },
-      aiDetection: {
-        isLikelyAI: false,
-        confidence: 50,
-        indicators: [],
-      },
     };
   }
   
   const metrics = calculateMetrics(code, language);
   const issues = detectIssues(code, language);
-  const aiDetection = detectAIGeneration(code, language);
   
   // Calculate score based on issues and metrics
   let score = 100;
@@ -708,6 +523,5 @@ export function analyzeCode(code: string, language: string): AnalysisResult {
     score: Math.round(score),
     issues,
     metrics,
-    aiDetection,
   };
 }

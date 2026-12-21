@@ -22,3 +22,38 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+.env
+backend/.env
+backend/venv/
+backend/__pycache__/
+backend/reviews.db
+
+backend/reviews_backup_*.db
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Python environment
+backend/venv/
+__pycache__/
+*.pyc
+
+# Local databases
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Backup files and folders
+*.bak
+*.bak/
+*.backup
+*.backup/
+
+# Exported conversations
+Free AI Models*

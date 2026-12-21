@@ -1,3 +1,4 @@
+import { getUsageSummary } from "@/services/usageApi";
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
@@ -21,6 +22,8 @@ interface AuthContextType {
   profile: Profile | null;
   isLoading: boolean;
   isPro: boolean;
+  isPlanLoading: boolean;
+  subscriptionPlan: UserPlan | null;
   signUp: (email: string, password: string, displayName?: string) => Promise<{ error: Error | null }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signInWithGoogle: () => Promise<{ error: Error | null }>;
@@ -127,7 +130,85 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile(null);
   };
 
-  const isPro = profile?.plan === 'pro';
+  const [verifiedPlan, setVerifiedPlan] = useState<{
+    userId: string;
+    plan: UserPlan;
+  } | null>(null);
+
+  const [planLoading, setPlanLoading] = useState(true);
+
+  const userId = user?.id;
+
+  useEffect(() => {
+    let active = true;
+    let controller: AbortController | undefined;
+
+    setVerifiedPlan(null);
+
+    if (!userId) {
+      setPlanLoading(false);
+      return;
+    }
+
+    const refreshPlan = async () => {
+      controller?.abort();
+
+      const request = new AbortController();
+      controller = request;
+
+      setPlanLoading(true);
+
+      try {
+        const result = await getUsageSummary(request.signal);
+
+        if (!active || request.signal.aborted) return;
+
+        if (result.plan !== 'free' && result.plan !== 'pro') {
+          throw new Error('Invalid subscription plan');
+        }
+
+        setVerifiedPlan({
+          userId,
+          plan: result.plan
+        });
+
+      } catch {
+        if (active && !request.signal.aborted) {
+          setVerifiedPlan(null);
+        }
+      } finally {
+        if (active && !request.signal.aborted) {
+          setPlanLoading(false);
+        }
+      }
+    };
+
+    void refreshPlan();
+
+    const refresh = () => {
+      void refreshPlan();
+    };
+
+    const interval = window.setInterval(refresh, 60000);
+
+    window.addEventListener('focus', refresh);
+
+    return () => {
+      active = false;
+      controller?.abort();
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refresh);
+    };
+
+  }, [userId]);
+
+  const subscriptionPlan =
+    userId && verifiedPlan?.userId === userId
+      ? verifiedPlan.plan
+      : null;
+
+  const isPro = subscriptionPlan === 'pro';
+  const isPlanLoading = Boolean(userId) && planLoading;
 
   return (
     <AuthContext.Provider
@@ -137,6 +218,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile,
         isLoading,
         isPro,
+        isPlanLoading,
+        subscriptionPlan,
         signUp,
         signIn,
         signInWithGoogle,

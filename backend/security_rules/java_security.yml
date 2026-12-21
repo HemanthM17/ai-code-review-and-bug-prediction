@@ -1,0 +1,62 @@
+
+rules:
+  - id: java-hardcoded-password
+    languages: [java]
+    severity: WARNING
+    message: Potential hardcoded password. Store credentials outside source code.
+    patterns:
+      - pattern: String $VAR = "$VALUE";
+      - metavariable-regex:
+          metavariable: $VAR
+          regex: '(?i)^(password|passwd|pwd|dbPassword|adminPassword)$'
+
+  - id: java-weak-md5
+    languages: [java]
+    severity: WARNING
+    message: MD5 is unsuitable for security-sensitive hashing.
+    pattern: MessageDigest.getInstance("MD5")
+
+  - id: java-weak-sha1
+    languages: [java]
+    severity: WARNING
+    message: SHA-1 is unsuitable for collision-resistant security applications.
+    pattern-either:
+      - pattern: MessageDigest.getInstance("SHA-1")
+      - pattern: MessageDigest.getInstance("SHA1")
+
+  - id: java-sql-injection-pattern
+    languages: [java]
+    severity: WARNING
+    message: Potential SQL injection. Use parameterized PreparedStatement queries.
+    pattern-either:
+      - pattern: $STMT.executeQuery($A + $B)
+      - pattern: $STMT.executeUpdate($A + $B)
+      - pattern: $STMT.execute($A + $B)
+
+  - id: java-command-execution-pattern
+    languages: [java]
+    severity: WARNING
+    message: Review command execution and validate any untrusted arguments.
+    pattern: Runtime.getRuntime().exec(...)
+
+  - id: java-unsafe-deserialization
+    languages: [java]
+    severity: WARNING
+    message: Deserializing untrusted Java objects can be dangerous.
+    patterns:
+      - pattern-inside: |
+          ObjectInputStream $STREAM = ...;
+          ...
+      - pattern: $STREAM.readObject()
+
+  - id: java-insecure-ecb
+    languages: [java]
+    severity: WARNING
+    message: ECB encryption exposes patterns in plaintext. Consider authenticated encryption.
+    pattern: Cipher.getInstance("AES/ECB/PKCS5Padding")
+
+  - id: java-insecure-random
+    languages: [java]
+    severity: INFO
+    message: Use SecureRandom instead if generating security-sensitive values.
+    pattern: new java.util.Random(...)

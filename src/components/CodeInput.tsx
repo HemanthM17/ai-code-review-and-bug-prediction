@@ -16,7 +16,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { detectLanguageFromCode, getLanguageLabel } from "@/utils/languageDetection";
 
 interface CodeInputProps {
-  onAnalyze: (code: string, language: string) => void;
+  onAnalyze: (code: string, language: string) => Promise<void> | void;
   onCodeChange?: (code: string, language: string) => void;
   demoCode?: string;
   demoLanguage?: string;
@@ -95,32 +95,45 @@ export const CodeInput = ({ onAnalyze, onCodeChange, demoCode, demoLanguage, dis
     return "javascript";
   };
 
-  const handleAnalyze = async () => {
-    if (!code.trim()) {
-      toast.error("Please enter some code to analyze");
-      return;
-    }
+  
+const handleAnalyze = async () => {
+  if (!code.trim()) {
+    toast.error("Please enter some code to analyze");
+    return;
+  }
 
-    const lines = code.split('\n').length;
-    if (lines > MAX_LINES) {
-      toast.error(`Code exceeds maximum line limit of ${MAX_LINES.toLocaleString()} lines`);
-      return;
-    }
+  const lines = code.split("\n").length;
 
-    if (code.length > MAX_CHARS) {
-      toast.error(`Code exceeds maximum character limit of ${MAX_CHARS.toLocaleString()} characters`);
-      return;
-    }
+  if (lines > MAX_LINES) {
+    toast.error(
+      `Code exceeds maximum line limit of ${MAX_LINES.toLocaleString()} lines`
+    );
+    return;
+  }
 
-    setIsAnalyzing(true);
-    
-    // Simulate analysis delay
-    setTimeout(() => {
-      onAnalyze(code, language);
-      setIsAnalyzing(false);
-      toast.success("Analysis complete!");
-    }, 2000);
-  };
+  if (code.length > MAX_CHARS) {
+    toast.error(
+      `Code exceeds maximum character limit of ${MAX_CHARS.toLocaleString()} characters`
+    );
+    return;
+  }
+
+  if (isAnalyzing) return;
+
+  setIsAnalyzing(true);
+
+  try {
+    await onAnalyze(code, language);
+    toast.success("Analysis completed!");
+  } catch (error) {
+    toast.error(
+      error instanceof Error ? error.message : "Analysis failed. Please try again."
+    );
+  } finally {
+    setIsAnalyzing(false);
+  }
+};
+
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

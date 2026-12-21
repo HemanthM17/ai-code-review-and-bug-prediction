@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 
 export const Navigation = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const { user, profile, signOut, isPro } = useAuth();
+  const { user, profile, signOut, isPro, isPlanLoading, subscriptionPlan } = useAuth();
   const navigate = useNavigate();
 
   const navItems = [
@@ -91,7 +91,7 @@ export const Navigation = () => {
                           Pro
                         </>
                       ) : (
-                        'Free'
+                        (isPlanLoading ? 'Checking...' : subscriptionPlan === null ? 'Unverified' : 'Free')
                       )}
                     </Badge>
                   </div>
@@ -101,7 +101,7 @@ export const Navigation = () => {
                   <User className="h-4 w-4 mr-2" />
                   Dashboard
                 </DropdownMenuItem>
-                {!isPro && (
+                {subscriptionPlan === "free" && (
                   <DropdownMenuItem onClick={() => navigate('/upgrade')}>
                     <Crown className="h-4 w-4 mr-2" />
                     Upgrade to Pro
@@ -142,7 +142,7 @@ export const Navigation = () => {
                   <div className="flex flex-col space-y-1 leading-none">
                     <p className="font-medium">{profile?.display_name || 'User'}</p>
                     <Badge variant={isPro ? 'default' : 'secondary'} className="w-fit mt-1">
-                      {isPro ? 'Pro' : 'Free'}
+                      {isPro ? 'Pro' : (isPlanLoading ? 'Checking...' : subscriptionPlan === null ? 'Unverified' : 'Free')}
                     </Badge>
                   </div>
                 </div>
@@ -151,7 +151,7 @@ export const Navigation = () => {
                   <User className="h-4 w-4 mr-2" />
                   Dashboard
                 </DropdownMenuItem>
-                {!isPro && (
+                {subscriptionPlan === "free" && (
                   <DropdownMenuItem onClick={() => navigate('/upgrade')}>
                     <Crown className="h-4 w-4 mr-2" />
                     Upgrade
